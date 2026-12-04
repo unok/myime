@@ -14,13 +14,13 @@ private final class SharedZenzCache: @unchecked Sendable {
         self.cache.countLimit = 1
     }
 
-    func zenz(resourceURL: URL, useGpu: Bool) throws -> Zenz {
+    func zenz(resourceURL: URL, useGpu: Bool, gpuDevice: String? = nil) throws -> Zenz {
         try self.lock.withLock {
-            let key = "\(resourceURL.absoluteString)|gpu=\(useGpu)" as NSString
+            let key = "\(resourceURL.absoluteString.utf8.count):\(resourceURL.absoluteString)|gpu=\(useGpu)|device=\(gpuDevice ?? "")" as NSString
             if let cached = self.cache.object(forKey: key) {
                 return cached
             }
-            let zenz = try Zenz(resourceURL: resourceURL, useGpu: useGpu)
+            let zenz = try Zenz(resourceURL: resourceURL, useGpu: useGpu, gpuDevice: gpuDevice)
             self.cache.setObject(zenz, forKey: key)
             return zenz
         }
@@ -33,29 +33,31 @@ private final class SharedZenzCache: @unchecked Sendable {
 package final class Zenz {
     package var resourceURL: URL
     package let useGpu: Bool
+    package let gpuDevice: String?
     private var zenzContext: ZenzContext?
     private let inferenceLock = NSLock()
 
-    package static func shared(resourceURL: URL, useGpu: Bool = false) throws -> Zenz {
-        try SharedZenzCache.shared.zenz(resourceURL: resourceURL, useGpu: useGpu)
+    package static func shared(resourceURL: URL, useGpu: Bool = false, gpuDevice: String? = nil) throws -> Zenz {
+        try SharedZenzCache.shared.zenz(resourceURL: resourceURL, useGpu: useGpu, gpuDevice: gpuDevice)
     }
 
-    init(resourceURL: URL, useGpu: Bool = false) throws {
+    init(resourceURL: URL, useGpu: Bool = false, gpuDevice: String? = nil) throws {
         self.resourceURL = resourceURL
         self.useGpu = useGpu
+        self.gpuDevice = gpuDevice
         // macOS 13〜15 の path(percentEncoded:) は相対 URL を baseURL に対して解決しない。
         let absoluteURL = resourceURL.absoluteURL
         do {
             #if canImport(Darwin)
             if #available(iOS 16, macOS 13, *) {
-                self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path(percentEncoded: false), useGpu: useGpu)
+                self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path(percentEncoded: false), useGpu: useGpu, gpuDevice: gpuDevice)
             } else {
                 // this is not percent-encoded
-                self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path, useGpu: useGpu)
+                self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path, useGpu: useGpu, gpuDevice: gpuDevice)
             }
             #else
             // this is not percent-encoded
-            self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path, useGpu: useGpu)
+            self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path, useGpu: useGpu, gpuDevice: gpuDevice)
             #endif
             debug("Loaded model \(resourceURL.lastPathComponent)")
         } catch {
