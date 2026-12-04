@@ -65,7 +65,7 @@ Mozc（C++ / TSF）をUIフレームワークとし、かな漢字変換を Azoo
 ```
 
 - `correspondingCount`: その候補がカバーする**ひらがな文字数**（バイト数ではない）。Swift 側の `candidate.rubyCount` 由来。タイポ補正候補では元キーの文字数（補正読みではなく入力全体を置き換えるため）。
-- `typoCorrected` / `correctedReading`: タイポ補正2パスが生成した候補にのみ付く。Mozc 側はこれを見て `SPELLING_CORRECTION` 属性（「もしかして」表示）・`NO_HISTORY_LEARNING`・コストジャンプ（リスト末尾固定）を付与する。
+- `typoCorrected` / `correctedReading`: タイポ補正2パスが生成した候補にのみ付く。Mozc 側はこれを見て `READING_CORRECTION` 属性（旧 `SPELLING_CORRECTION`。「もしかして」表示）・`NO_HISTORY_LEARNING`・コストジャンプ（リスト末尾固定）を付与する。
 
 ## 変換フロー（セグメント分割を含む）
 
@@ -92,7 +92,7 @@ Mozc（C++ / TSF）をUIフレームワークとし、かな漢字変換を Azoo
 | `mozc/src/gui/zenzai_download/` | `mozc_tool --mode=zenzai_download` ダイアログ（新規） |
 | `mozc/src/gui/config_dialog/` | Conversion engine グループのチェックボックス群（レジストリ直読み書き） |
 | `mozc/src/protocol/commands.proto` + `session/session.cc` | `REQUEST_TYPO_SUGGESTION` コマンド（アイドル再サジェスト） |
-| `mozc/src/prediction/dictionary_predictor.cc` + `rewriter/merger_rewriter.h` | 予測経路でタイポ候補（SPELLING_CORRECTION）がトリムで消えないための保護 |
+| `mozc/src/prediction/dictionary_predictor.cc` + `rewriter/merger_rewriter.h` | 予測経路でタイポ候補（READING_CORRECTION）がトリムで消えないための保護 |
 | `mozc/src/win32/tip/tip_text_service.cc` + `tip_keyevent_handler.cc` | アイドルタイマー（400ms）と UI-only 候補更新 |
 | `mozc/src/converter/azookey_user_dictionary.cc/.h` | Mozc ユーザー辞書 → AzooKey 動的ユーザー辞書の一方向反映（新規ファイル、ADR-0003） |
 | `mozc/src/rewriter/word_register_rewriter.cc/.h` + `engine/engine_converter.cc` + `session/session.cc` | 予測・変換窓末尾の【辞書登録】候補と、確定せずダイアログ起動する選択処理 |
@@ -143,7 +143,7 @@ CI（`.github/workflows/build-x64.yml`）は llama.cpp をソースからビル�
 3. セッション層で `idle_resuggest` フラグ付きの再サジェストを実行 → `ConversionOptions` 経由でエンジンまで貫通し、タイポ補正が予算60で走る
 4. 応答の preedit が現在の composition と一致する場合のみ `last_output` を差し替えて UI 更新（composition には触らない。打鍵が割り込んでいたら破棄）
 
-予測経路でのタイポ候補は `dictionary_predictor.cc`（`RemoveMissSpelledCandidates` の除外ガード + トリム後の末尾再追加。再追加は最大 3 件をコストの小さい順（昇順、上位候補から）、重複は value 一致で除外し、suggestion filter（不適切語ブロック）は通す。トリムと誤字位置ルールだけを迂回する。契約は `dictionary_predictor_myime_test` で固定）と `merger_rewriter.h`（サジェスト件数トリムからの `SPELLING_CORRECTION` 保護）を通って表示に到達する。ヘッドレス検証は `session_handler_tool` の `REQUEST_TYPO_SUGGESTION` コマンドで可能。
+予測経路でのタイポ候補は `dictionary_predictor.cc`（`RemoveMissSpelledCandidates` の除外ガード + トリム後の末尾再追加。再追加は最大 3 件をコストの小さい順（昇順、上位候補から）、重複は value 一致で除外し、suggestion filter（不適切語ブロック）は通す。トリムと誤字位置ルールだけを迂回する。契約は `dictionary_predictor_myime_test` で固定）と `merger_rewriter.h`（サジェスト件数トリムからの `READING_CORRECTION` 保護）を通って表示に到達する。ヘッドレス検証は `session_handler_tool` の `REQUEST_TYPO_SUGGESTION` コマンドで可能。
 
 ## ユーザー辞書と単語登録
 
