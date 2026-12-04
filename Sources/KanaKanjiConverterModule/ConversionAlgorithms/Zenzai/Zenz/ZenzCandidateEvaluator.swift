@@ -1,6 +1,3 @@
-#if Zenzai || ZenzaiCPU
-import llama
-#endif
 
 import Algorithms
 import EfficientNGram
@@ -24,6 +21,7 @@ struct ZenzEvaluationCacheKey: Sendable, Equatable, Hashable {
         var word: String
         var ruby: String
         var isLearned: Bool
+        var isFromUserDictionary: Bool = false
     }
 
     var prompt: String
@@ -87,7 +85,60 @@ struct ZenzCandidateEvaluator {
         prefixConstraint: Kana2Kanji.PrefixConstraint,
         personalizationMode: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?,
         versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
-        memoizationCache: ZenzaiMemoizationCache
+        memoizationCache: ZenzaiMemoizationCache,
+        previousEvaluationPrompt: inout String?
+    ) -> CandidateEvaluationResult {
+        // 固定された部分は、表記を左文脈に移し、読みを入力から除いて、残りだけを評価する。
+        // モデルは固定された表記が読みを消費したことを知らないので、残したまま評価すると続きの判断がずれる。
+        guard let fixedPrefix = prefixConstraint.fixedPrefix,
+              candidate.text.utf8.count >= fixedPrefix.byteCount,
+              input.count >= fixedPrefix.rubyCount else {
+            return self.evaluateAsIs(
+                context: context,
+                input: input,
+                inputCursorPosition: inputCursorPosition,
+                candidate: candidate,
+                requestRichCandidates: requestRichCandidates,
+                prefixConstraint: prefixConstraint,
+                personalizationMode: personalizationMode,
+                versionDependentConfig: versionDependentConfig,
+                memoizationCache: memoizationCache,
+                previousEvaluationPrompt: &previousEvaluationPrompt
+            )
+        }
+        let fixed = Array(prefixConstraint.constraint.prefix(fixedPrefix.byteCount))
+        var remainingCandidate = candidate
+        remainingCandidate.text = String(decoding: candidate.text.utf8.dropFirst(fixedPrefix.byteCount), as: UTF8.self)
+        remainingCandidate.data = self.droppingFixedData(candidate.data, byteCount: fixedPrefix.byteCount)
+        var remainingConstraint = prefixConstraint
+        remainingConstraint.constraint = Array(prefixConstraint.constraint.dropFirst(fixedPrefix.byteCount))
+        remainingConstraint.fixedPrefix = nil
+        let result = self.evaluateAsIs(
+            context: context,
+            input: String(input.dropFirst(fixedPrefix.rubyCount)),
+            inputCursorPosition: inputCursorPosition.map { $0 - fixedPrefix.rubyCount },
+            candidate: remainingCandidate,
+            requestRichCandidates: requestRichCandidates,
+            prefixConstraint: remainingConstraint,
+            personalizationMode: personalizationMode,
+            versionDependentConfig: self.appendingLeftSideContext(String(decoding: fixed, as: UTF8.self), to: versionDependentConfig),
+            memoizationCache: memoizationCache,
+            previousEvaluationPrompt: &previousEvaluationPrompt
+        )
+        return self.prepending(fixed, to: result)
+    }
+
+    private static func evaluateAsIs(
+        context: ZenzContext,
+        input: String,
+        inputCursorPosition: Int? = nil,
+        candidate: Candidate,
+        requestRichCandidates: Bool,
+        prefixConstraint: Kana2Kanji.PrefixConstraint,
+        personalizationMode: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?,
+        versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
+        memoizationCache: ZenzaiMemoizationCache,
+        previousEvaluationPrompt: inout String?
     ) -> CandidateEvaluationResult {
         debug("Evaluate", candidate)
         var userDictionaryPrompt = ""
@@ -107,12 +158,11 @@ struct ZenzCandidateEvaluator {
             versionDependentConfig: versionDependentConfig
         )
         let normalizedPrompt = context.normalizeForModel(prompt)
-        let prevPrompt = context.previousEvaluationPrompt()
-        let reusesAddressedPrefix = prevPrompt == normalizedPrompt && !requestRichCandidates
+        let reusesAddressedPrefix = previousEvaluationPrompt == normalizedPrompt && !requestRichCandidates
         // A cache hit must produce the same subsequent incremental-evaluation state
         // as a model evaluation.
         defer {
-            context.setPreviousEvaluationPrompt(normalizedPrompt)
+            previousEvaluationPrompt = normalizedPrompt
         }
         let cacheKey: ZenzEvaluationCacheKey? = if personalizationMode == nil {
             ZenzEvaluationCacheKey(
@@ -126,7 +176,8 @@ struct ZenzCandidateEvaluator {
                     .init(
                         word: $0.word,
                         ruby: $0.ruby,
-                        isLearned: $0.metadata.contains(.isLearned)
+                        isLearned: $0.metadata.contains(.isLearned),
+                        isFromUserDictionary: $0.metadata.contains(.isFromUserDictionary)
                     )
                 }
             )
@@ -148,7 +199,7 @@ struct ZenzCandidateEvaluator {
             memoizationCache: memoizationCache
         )
         let candidateTokens = context.encode(candidateTextForEvaluation, addBOS: false, addEOS: false)
-        let addressedTokens: [llama_token]
+        let addressedTokens: [NeuralToken]
         if reusesAddressedPrefix {
             var prefix = ""
             for character in candidate.text {
@@ -165,13 +216,24 @@ struct ZenzCandidateEvaluator {
         }
 
         let tokens = promptTokens + candidateTokens
+        // 学習・ユーザ辞書の単語は先頭のtokenで採否を判断し、以降のtokenは表記のまま残す
+        let userWordContinuations: [Bool]? = if candidate.data.contains(where: { !$0.metadata.isDisjoint(with: Self.userWordMetadata) }) {
+            self.userWordContinuations(
+                data: candidate.data,
+                text: candidate.text,
+                tokenByteCounts: candidateTokens.map { context.tokenToPiece(token: $0).count },
+                normalize: context.normalizeForModel
+            )
+        } else {
+            nil
+        }
         let startOffset = promptTokens.count - 1 + addressedTokens.count
         let n_vocab = Int(context.vocabSize)
         let learnedTokenPriorities: [Float]?
-        if candidate.data.contains(where: { $0.metadata.contains(.isLearned) }) {
+        if candidate.data.contains(where: { !$0.metadata.isDisjoint(with: Self.userWordMetadata) }) {
             let candidateLearnedTokens = candidate.data.flatMap {
                 Array(
-                    repeating: $0.metadata.contains(.isLearned) ? logf(self.learningPriority(data: $0)) : 0,
+                    repeating: !$0.metadata.isDisjoint(with: Self.userWordMetadata) ? logf(self.learningPriority(data: $0)) : 0,
                     count: context.encode($0.word, addBOS: false).count
                 )
             }
@@ -194,7 +256,7 @@ struct ZenzCandidateEvaluator {
                 lhs.probabilityRatioToMaxProb < rhs.probabilityRatioToMaxProb
             }
 
-            var token: llama_token
+            var token: NeuralToken
             var constraint: [UInt8]
             var probabilityRatioToMaxProb: Float
         }
@@ -203,7 +265,7 @@ struct ZenzCandidateEvaluator {
             static func < (lhs: TokenAndLogit, rhs: TokenAndLogit) -> Bool {
                 lhs.logit < rhs.logit
             }
-            var token: llama_token
+            var token: NeuralToken
             var logit: Float
         }
 
@@ -240,7 +302,7 @@ struct ZenzCandidateEvaluator {
                                 + mode.alpha * (lpp - lpb)
                             tokenHeap.insertIfPossible(
                                 TokenAndLogit(
-                                    token: llama_token(vocabIndex),
+                                    token: NeuralToken(vocabIndex),
                                     logit: personalizedLogit
                                 )
                             )
@@ -260,7 +322,7 @@ struct ZenzCandidateEvaluator {
                                 + mode.alpha * (personalProb[vocabIndex] - baseProb[vocabIndex])
                             if personalizedLogit > maximum.logit {
                                 maximum = TokenAndLogit(
-                                    token: llama_token(vocabIndex),
+                                    token: NeuralToken(vocabIndex),
                                     logit: personalizedLogit
                                 )
                             }
@@ -271,7 +333,7 @@ struct ZenzCandidateEvaluator {
                     for index in startIndex ..< endIndex {
                         tokenHeap.insertIfPossible(
                             TokenAndLogit(
-                                token: llama_token(index - startIndex),
+                                token: NeuralToken(index - startIndex),
                                 logit: logits[index]
                             )
                         )
@@ -292,12 +354,16 @@ struct ZenzCandidateEvaluator {
                         }
                     }
                     maxItem = TokenAndLogit(
-                        token: llama_token(maximumToken),
+                        token: NeuralToken(maximumToken),
                         logit: maximumLogit
                     )
                 }
 
-                if maxItem.token != tokenID {
+                let candidateTokenIndex = i - promptTokens.count
+                let continuesUserWord = userWordContinuations.map {
+                    candidateTokenIndex < $0.count && $0[candidateTokenIndex]
+                } ?? false
+                if maxItem.token != tokenID, !continuesUserWord {
                     if maxItem.token == context.eosToken {
                         let cchars = tokens[..<i].reduce(into: []) {
                             $0.append(contentsOf: context.tokenToPiece(token: $1))
@@ -307,7 +373,6 @@ struct ZenzCandidateEvaluator {
                         let wholeResult = String(string.dropFirst(normalizedPrompt.count))
                         return finish(.wholeResult(wholeResult))
                     } else {
-                        let candidateTokenIndex = i - promptTokens.count
                         let learnedPriority = learnedTokenPriorities.map {
                             candidateTokenIndex < $0.count ? $0[candidateTokenIndex] : 0
                         } ?? 0
@@ -325,7 +390,7 @@ struct ZenzCandidateEvaluator {
                             )
                         }
                     }
-                } else if requestRichCandidates {
+                } else if !continuesUserWord, requestRichCandidates {
                     tokenHeap.removeMax()
                     let prefix = tokens[..<i].reduce(into: []) {
                         $0.append(contentsOf: context.tokenToPiece(token: $1))
@@ -394,6 +459,82 @@ struct ZenzCandidateEvaluator {
                 return candidateText + ZenzPromptBuilder.alignmentSeparator
             }
             return candidateText
+        }
+    }
+
+    private static let userWordMetadata: DicdataElementMetadata = [.isLearned, .isFromUserDictionary]
+
+    /// 候補の各tokenが、学習・ユーザ辞書の単語の途中から始まるかどうかを返す
+    /// - note: 単語の表記を連結したものが候補の表記と一致しない場合は判定しない
+    static func userWordContinuations(
+        data: [DicdataElement],
+        text: String,
+        tokenByteCounts: [Int],
+        normalize: (String) -> String
+    ) -> [Bool] {
+        guard data.map(\.word).joined() == text else {
+            return Array(repeating: false, count: tokenByteCounts.count)
+        }
+        var userWordRanges: [Range<Int>] = []
+        var wordOffset = 0
+        for element in data {
+            let byteCount = normalize(element.word).utf8.count
+            if !element.metadata.isDisjoint(with: self.userWordMetadata) {
+                userWordRanges.append(wordOffset ..< wordOffset + byteCount)
+            }
+            wordOffset += byteCount
+        }
+        var tokenOffset = 0
+        return tokenByteCounts.map { byteCount in
+            defer {
+                tokenOffset += byteCount
+            }
+            return userWordRanges.contains { $0.lowerBound < tokenOffset && tokenOffset < $0.upperBound }
+        }
+    }
+
+    /// `data` の先頭から、表記全体が固定部分に収まる要素だけを落とす
+    static func droppingFixedData(_ data: [DicdataElement], byteCount: Int) -> [DicdataElement] {
+        var coveredByteCount = 0
+        return Array(
+            data.drop { element in
+                let nextCoveredByteCount = coveredByteCount + element.word.utf8.count
+                guard nextCoveredByteCount <= byteCount else {
+                    return false
+                }
+                coveredByteCount = nextCoveredByteCount
+                return true
+            }
+        )
+    }
+
+    private static func appendingLeftSideContext(_ text: String, to config: ConvertRequestOptions.ZenzaiVersionDependentMode) -> ConvertRequestOptions.ZenzaiVersionDependentMode {
+        switch config {
+        case .v2(var mode):
+            mode.leftSideContext = (mode.leftSideContext ?? "") + text
+            return .v2(mode)
+        case .v3(var mode):
+            mode.leftSideContext = (mode.leftSideContext ?? "") + text
+            return .v3(mode)
+        }
+    }
+
+    /// 固定された表記を除いて評価した結果の制約に、その表記を戻す
+    private static func prepending(_ fixed: [UInt8], to result: CandidateEvaluationResult) -> CandidateEvaluationResult {
+        switch result {
+        case .error:
+            return .error
+        case .pass(let score, let alternativeConstraints):
+            return .pass(
+                score: score,
+                alternativeConstraints: alternativeConstraints.map {
+                    .init(probabilityRatio: $0.probabilityRatio, prefixConstraint: fixed + $0.prefixConstraint)
+                }
+            )
+        case .fixRequired(let prefixConstraint):
+            return .fixRequired(prefixConstraint: fixed + prefixConstraint)
+        case .wholeResult(let wholeResult):
+            return .wholeResult(String(decoding: fixed, as: UTF8.self) + wholeResult)
         }
     }
 

@@ -235,7 +235,6 @@ public struct ConvertRequestOptions: Sendable {
             weightURL: URL(fileURLWithPath: ""),
             inferenceLimit: 10,
             requestRichCandidates: false,
-            useGpu: false,
             versionDependentMode: .v3(.init())
         )
 
@@ -245,8 +244,8 @@ public struct ConvertRequestOptions: Sendable {
         ///    - inferenceLimit: applying inference count limitation. Smaller limit makes conversion faster but quality will be worse. (Default: 10)
         ///    - requestRichCandidates: when this flag is true, the converter spends more time but generate richer N-Best candidates for candidate list view. Usually this option is not recommended for live conversion.
         ///    - personalizationMode: values for personalization.
+        ///    - useGpu: enable Vulkan on Windows (ignored on other platforms and with ZenzaiCPU).
         ///    - versionDependentMode: specify zenz model version and its configuration.
-        ///    - useGpu: when true, the converter may offload Zenzai inference to GPU.
         public static func on(weight: URL, inferenceLimit: Int = 10, requestRichCandidates: Bool = false, personalizationMode: PersonalizationMode?, versionDependentMode: ZenzaiVersionDependentMode = .v3(.init()), useGpu: Bool = false) -> Self {
             ZenzaiMode(
                 enabled: true,
@@ -263,7 +262,7 @@ public struct ConvertRequestOptions: Sendable {
         var inferenceLimit: Int
         var requestRichCandidates: Bool
         var personalizationMode: PersonalizationMode?
-        var useGpu: Bool
+        var useGpu: Bool = false
         var versionDependentMode: ZenzaiVersionDependentMode
     }
 }
