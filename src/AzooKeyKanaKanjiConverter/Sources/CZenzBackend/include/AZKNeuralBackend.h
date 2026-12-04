@@ -46,6 +46,8 @@ extern "C" {
 // borrowed on this thread until cleared; call only around load_model.
 void azk_windows_set_gpu_device(const char *device);
 bool azk_windows_gpu_device_matches(const char *text, const char *query);
+// Returns the first matching GPU index, or -1 for invalid input or no match.
+ptrdiff_t azk_windows_select_gpu_device_index(size_t count, const bool *is_gpu, const char *const *names, const char *const *descriptions, const char *query);
 #endif
 const azk_neural_api_v1 *azk_neural_backend_v1(void);
 const azk_neural_api_v1 *azk_linked_neural_backend_v1(void);

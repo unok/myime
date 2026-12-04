@@ -33,6 +33,17 @@ bool azk_windows_gpu_device_matches(const char *text, const char *query) {
     free(wide_query);
     return matches;
 }
+
+ptrdiff_t azk_windows_select_gpu_device_index(size_t count, const bool *is_gpu, const char *const *names, const char *const *descriptions, const char *query) {
+    if (!query || !*query || !is_gpu || !names || !descriptions) return -1;
+    for (size_t i = 0; i < count; ++i) {
+        if (is_gpu[i] && (azk_windows_gpu_device_matches(names[i], query) ||
+                          azk_windows_gpu_device_matches(descriptions[i], query))) {
+            return (ptrdiff_t)i;
+        }
+    }
+    return -1;
+}
 #endif
 
 #if !defined(AZK_ZENZ_BACKEND_ENABLED)
@@ -162,25 +173,34 @@ static struct llama_model *load_llama_model(const char *path, bool cpu_only) {
     if (!cpu_only) {
         params.n_gpu_layers = 999;
         if (windows_gpu_device && *windows_gpu_device) {
-            for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-                ggml_backend_dev_t device = ggml_backend_dev_get(i);
-                if (ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_GPU) continue;
-                const char *name = ggml_backend_dev_name(device);
-                const char *description = ggml_backend_dev_description(device);
-                if (azk_windows_gpu_device_matches(name, windows_gpu_device) ||
-                    azk_windows_gpu_device_matches(description, windows_gpu_device)) {
-                    gpu_devices[0] = device;
+            size_t count = ggml_backend_dev_count();
+            bool *is_gpu = calloc(count, sizeof(*is_gpu));
+            const char **names = calloc(count, sizeof(*names));
+            const char **descriptions = calloc(count, sizeof(*descriptions));
+            if (count && (!is_gpu || !names || !descriptions)) {
+                fprintf(stderr, "WARNING: Zenzai GPU device selection allocation failed; using all GPUs\n");
+            } else {
+                for (size_t i = 0; i < count; ++i) {
+                    ggml_backend_dev_t device = ggml_backend_dev_get(i);
+                    is_gpu[i] = ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_GPU;
+                    names[i] = ggml_backend_dev_name(device);
+                    descriptions[i] = ggml_backend_dev_description(device);
+                }
+                ptrdiff_t index = azk_windows_select_gpu_device_index(count, is_gpu, names, descriptions, windows_gpu_device);
+                if (index >= 0) {
+                    gpu_devices[0] = ggml_backend_dev_get((size_t)index);
                     params.devices = gpu_devices;
                     params.split_mode = LLAMA_SPLIT_MODE_NONE;
                     fprintf(stderr, "Zenzai GPU device: %s (%s), selector: %s\n",
-                            name, description, windows_gpu_device);
-                    break;
+                            names[index], descriptions[index], windows_gpu_device);
+                } else {
+                    fprintf(stderr, "WARNING: Zenzai GPU device '%s' did not match any GPU; using all GPUs\n",
+                            windows_gpu_device);
                 }
             }
-            if (!gpu_devices[0]) {
-                fprintf(stderr, "WARNING: Zenzai GPU device '%s' did not match any GPU; using all GPUs\n",
-                        windows_gpu_device);
-            }
+            free(is_gpu);
+            free(names);
+            free(descriptions);
         }
     }
 #endif
