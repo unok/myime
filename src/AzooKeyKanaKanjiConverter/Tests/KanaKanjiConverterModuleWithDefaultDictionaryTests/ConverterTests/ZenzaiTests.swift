@@ -90,7 +90,7 @@ final class ZenzaiTests: XCTestCase {
         inferenceLimit: Int = Int.max,
         leftSideContext: String? = nil
     ) -> ConvertRequestOptions {
-        return .init(
+        .init(
             N_best: 10,
             requireJapanesePrediction: .disabled,
             requireEnglishPrediction: .disabled,
@@ -322,6 +322,25 @@ final class ZenzaiTests: XCTestCase {
     }
 
     @MainActor
+    func testGradualConversionDoesNotReusePrefixEvaluatedForPrediction() throws {
+        let options = self.desktopPredictiveInputOptions(leftSideContext: nil)
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: options.zenzaiMode.weightURL.path))
+
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        var composingText = ComposingText()
+        var result: ConversionResult?
+        // At the pending "m", prediction evaluates みずをのむ in its scratch session.
+        // When "u" arrives, the live conversion must still evaluate its own prefix.
+        for character in "mizuwonomunda" {
+            composingText.insertAtCursorPosition(String(character), inputStyle: .mapped(id: .defaultRomanToKana))
+            result = converter.requestCandidates(composingText, options: options)
+        }
+
+        XCTAssertEqual(composingText.convertTarget, "みずをのむんだ")
+        XCTAssertEqual(result?.mainResults.first?.text, "水を飲むんだ")
+    }
+
+    @MainActor
     func testGradualConversion() throws {
         // 辞書は先に読み込んでおく（純粋な比較のため）
         let dicdataStore = DicdataStore.withDefaultDictionary(preloadDictionary: true)
@@ -480,6 +499,122 @@ final class ZenzaiTests: XCTestCase {
                 )
             }
         }
+    }
+
+    func testPrefixCandidateConstrainsFollowingConversion() throws {
+        // 予測候補を受け入れたあと、その読みまで入力を伸ばして変換すると、
+        // 受け入れた候補の表記が第一候補になり、次の予測候補もその表記で始まる。
+        // 素の変換では `かみの` は `上の`、`ひだり` は `左` になる。
+        let dicdataStore = DicdataStore.withDefaultDictionary(preloadDictionary: true)
+        let options = self.desktopPredictiveInputOptions(leftSideContext: "")
+        struct TestCase {
+            var input: String
+            var acceptedRuby: String
+            var acceptedText: String
+        }
+        let testCases: [TestCase] = [
+            TestCase(input: "かみ", acceptedRuby: "かみの", acceptedText: "神の"),
+            TestCase(input: "ひだ", acceptedRuby: "ひだり", acceptedText: "←")
+        ]
+        for testCase in testCases {
+            let converter = KanaKanjiConverter(dicdataStore: dicdataStore)
+            var composingText = ComposingText()
+            composingText.insertAtCursorPosition(testCase.input, inputStyle: .direct)
+            let result = converter.requestCandidates(composingText, options: options)
+            // 受け入れる予測候補。`←` は `ひだ` の予測に出ないので、読み `ひだり` の変換候補から用意する
+            let accepted = try XCTUnwrap(
+                result.predictionResults.first { $0.text == testCase.acceptedText }
+                    ?? self.candidate(withText: testCase.acceptedText, ofRuby: testCase.acceptedRuby, dicdataStore: dicdataStore, options: options),
+                "\(testCase.acceptedText) が候補に無い"
+            )
+            XCTAssertTrue(converter.acceptPredictionCandidate(accepted, composingText: &composingText))
+            XCTAssertEqual(composingText.convertTarget, testCase.acceptedRuby)
+            let next = converter.requestCandidates(composingText, options: options)
+            XCTAssertEqual(next.mainResults.first?.text, testCase.acceptedText, "\(testCase.input) → \(testCase.acceptedText)")
+            XCTAssertFalse(next.predictionResults.isEmpty, "\(testCase.acceptedText) の続きの予測が無い")
+            for prediction in next.predictionResults {
+                XCTAssertTrue(prediction.text.hasPrefix(testCase.acceptedText), "予測 \(prediction.text) が \(testCase.acceptedText) で始まらない")
+            }
+        }
+    }
+
+    func testPrefixCandidateFiltersCandidatesMixedAfterZenzaiConversion() throws {
+        let dicdataStore = DicdataStore.withDefaultDictionary(preloadDictionary: true)
+        let options = self.requestOptions(inferenceLimit: 0)
+        let accepted = try XCTUnwrap(
+            self.candidate(withText: "←", ofRuby: "ひだり", dicdataStore: dicdataStore, options: options)
+        )
+        let converter = KanaKanjiConverter(dicdataStore: dicdataStore)
+        converter.importDynamicUserDictionary(
+            [],
+            shortcuts: [
+                .init(
+                    word: "左",
+                    ruby: "ヒダリ",
+                    cid: CIDData.一般名詞.cid,
+                    mid: MIDData.一般.mid,
+                    value: 0
+                )
+            ]
+        )
+        var composingText = ComposingText()
+        composingText.insertAtCursorPosition("ひだ", inputStyle: .direct)
+        _ = converter.requestCandidates(composingText, options: options)
+        XCTAssertTrue(converter.acceptPredictionCandidate(accepted, composingText: &composingText))
+        XCTAssertEqual(composingText.convertTarget, "ひだり")
+
+        let result = converter.requestCandidates(composingText, options: options)
+
+        XCTAssertEqual(result.mainResults.first?.text, "←")
+        XCTAssertTrue(result.mainResults.allSatisfy { $0.text.hasPrefix("←") })
+    }
+
+    func testPrefixCandidateUsesUnparsedTemplateTextForPredictions() throws {
+        let template = #"<date format="yyyy年MM月dd日" type="western" language="ja_JP" delta="0" deltaunit="1">"#
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        converter.importDynamicUserDictionary([
+            .init(
+                word: template,
+                ruby: "キョウ",
+                cid: CIDData.一般名詞.cid,
+                mid: MIDData.一般.mid,
+                value: 0
+            ),
+            .init(
+                word: template + "は晴れ",
+                ruby: "キョウハハレ",
+                cid: CIDData.一般名詞.cid,
+                mid: MIDData.一般.mid,
+                value: 0
+            )
+        ])
+        var options = self.requestOptions(inferenceLimit: 0)
+        options.requireJapanesePrediction = .manualMix
+        options.experimentalZenzaiPredictiveInput = false
+        var composingText = ComposingText()
+        composingText.insertAtCursorPosition("きょ", inputStyle: .direct)
+        let initialResult = converter.requestCandidates(composingText, options: options)
+        let accepted = try XCTUnwrap(
+            initialResult.predictionResults.first { $0.data.map(\.word).joined() == template }
+        )
+        XCTAssertTrue(initialResult.predictionResults.contains { $0.data.map(\.word).joined() == template + "は晴れ" })
+
+        XCTAssertTrue(converter.acceptPredictionCandidate(accepted, composingText: &composingText))
+        XCTAssertEqual(composingText.convertTarget, "きょう")
+        let nextResult = converter.requestCandidates(composingText, options: options)
+
+        XCTAssertFalse(nextResult.predictionResults.isEmpty)
+        XCTAssertTrue(nextResult.predictionResults.allSatisfy { $0.text.hasPrefix(accepted.text) })
+        XCTAssertTrue(nextResult.predictionResults.contains { $0.text == accepted.text + "は晴れ" })
+    }
+
+    private func candidate(withText text: String, ofRuby ruby: String, dicdataStore: DicdataStore, options: ConvertRequestOptions) -> Candidate? {
+        var composingText = ComposingText()
+        composingText.insertAtCursorPosition(ruby, inputStyle: .direct)
+        return KanaKanjiConverter(dicdataStore: dicdataStore)
+            .requestCandidates(composingText, options: options)
+            .mainResults
+            .first { $0.text == text }
     }
 
     @MainActor

@@ -107,6 +107,19 @@ final class ZenzPromptBuilderTests: XCTestCase {
         )
     }
 
+    func testCandidateEvaluationPromptV3OmitsDictionary() {
+        let prompt = ZenzPromptBuilder.candidateEvaluationPrompt(
+            input: "ヘンカン",
+            userDictionaryPrompt: "単語(たんご)",
+            versionDependentConfig: .v3(.init(profile: "profile"))
+        )
+
+        XCTAssertEqual(
+            prompt,
+            "\u{EE03}profile\u{EE00}ヘンカン\u{EE01}"
+        )
+    }
+
     func testCandidateTextForEvaluationV3DoesNotAppendAlignmentSeparatorByDefault() {
         let text = ZenzCandidateEvaluator.candidateTextForEvaluation(
             candidateText: "葉",
@@ -127,6 +140,99 @@ final class ZenzPromptBuilderTests: XCTestCase {
         )
 
         XCTAssertEqual(text, "葉\u{EE08}")
+    }
+
+    func testDroppingFixedDataKeepsElementCrossingFixedBoundary() {
+        let crossingElement = DicdataElement(
+            word: "←の",
+            ruby: "ヒダリノ",
+            cid: CIDData.一般名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0,
+            metadata: .isFromUserDictionary
+        )
+        let trailingElement = DicdataElement(
+            word: "候補",
+            ruby: "コウホ",
+            cid: CIDData.一般名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0
+        )
+
+        let result = ZenzCandidateEvaluator.droppingFixedData(
+            [crossingElement, trailingElement],
+            byteCount: "←".utf8.count
+        )
+
+        XCTAssertEqual(result, [crossingElement, trailingElement])
+    }
+
+    func testDroppingFixedDataDropsElementsCoveredByFixedPrefix() {
+        let fixedElement = DicdataElement(
+            word: "←",
+            ruby: "ヒダリ",
+            cid: CIDData.一般名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0
+        )
+        let trailingElement = DicdataElement(
+            word: "の",
+            ruby: "ノ",
+            cid: CIDData.一般名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0
+        )
+
+        let result = ZenzCandidateEvaluator.droppingFixedData(
+            [fixedElement, trailingElement],
+            byteCount: "←".utf8.count
+        )
+
+        XCTAssertEqual(result, [trailingElement])
+    }
+
+    func testUserWordContinuationsMarksTokensInsideUserWords() {
+        let userWord = DicdataElement(
+            word: "桐谷奏",
+            ruby: "キリタニカナデ",
+            cid: CIDData.固有名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0,
+            metadata: .isFromUserDictionary
+        )
+        let learnedWord = DicdataElement(
+            word: "莉央",
+            ruby: "リオ",
+            cid: CIDData.固有名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0,
+            metadata: .isLearned
+        )
+        let trailingElement = DicdataElement(
+            word: "と",
+            ruby: "ト",
+            cid: CIDData.一般名詞.cid,
+            mid: MIDData.一般.mid,
+            value: 0
+        )
+
+        // 桐 / 谷奏 / と / 莉 / 央
+        let result = ZenzCandidateEvaluator.userWordContinuations(
+            data: [userWord, trailingElement, learnedWord],
+            text: "桐谷奏と莉央",
+            tokenByteCounts: [3, 6, 3, 3, 3],
+            normalize: { $0 }
+        )
+        XCTAssertEqual(result, [false, true, false, false, true])
+
+        // 単語の表記を連結したものが候補の表記と一致しない場合は判定しない
+        let mismatched = ZenzCandidateEvaluator.userWordContinuations(
+            data: [userWord],
+            text: "←桐谷奏",
+            tokenByteCounts: [3, 3, 6],
+            normalize: { $0 }
+        )
+        XCTAssertEqual(mismatched, [false, false, false])
     }
 
     func testZenzaiLatticeInputDataUsesPrefixForNonEndCursor() {

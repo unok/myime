@@ -16,7 +16,7 @@ private final class SharedZenzCache: @unchecked Sendable {
 
     func zenz(resourceURL: URL, useGpu: Bool) throws -> Zenz {
         try self.lock.withLock {
-            let key = "\(resourceURL.absoluteString)|gpu:\(useGpu)" as NSString
+            let key = "\(resourceURL.absoluteString)|gpu=\(useGpu)" as NSString
             if let cached = self.cache.object(forKey: key) {
                 return cached
             }
@@ -43,17 +43,19 @@ package final class Zenz {
     init(resourceURL: URL, useGpu: Bool = false) throws {
         self.resourceURL = resourceURL
         self.useGpu = useGpu
+        // macOS 13〜15 の path(percentEncoded:) は相対 URL を baseURL に対して解決しない。
+        let absoluteURL = resourceURL.absoluteURL
         do {
             #if canImport(Darwin)
             if #available(iOS 16, macOS 13, *) {
-                self.zenzContext = try ZenzContext.createContext(path: resourceURL.path(percentEncoded: false), useGpu: useGpu)
+                self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path(percentEncoded: false), useGpu: useGpu)
             } else {
                 // this is not percent-encoded
-                self.zenzContext = try ZenzContext.createContext(path: resourceURL.path, useGpu: useGpu)
+                self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path, useGpu: useGpu)
             }
             #else
             // this is not percent-encoded
-            self.zenzContext = try ZenzContext.createContext(path: resourceURL.path, useGpu: useGpu)
+            self.zenzContext = try ZenzContext.createContext(path: absoluteURL.path, useGpu: useGpu)
             #endif
             debug("Loaded model \(resourceURL.lastPathComponent)")
         } catch {
@@ -74,7 +76,8 @@ package final class Zenz {
         prefixConstraint: Kana2Kanji.PrefixConstraint,
         personalizationMode: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?,
         versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
-        memoizationCache: ZenzaiMemoizationCache
+        memoizationCache: ZenzaiMemoizationCache,
+        previousEvaluationPrompt: inout String?
     ) -> CandidateEvaluationResult {
         self.inferenceLock.withLock {
             guard let zenzContext else {
@@ -90,7 +93,8 @@ package final class Zenz {
                     prefixConstraint: prefixConstraint,
                     personalizationMode: personalizationMode,
                     versionDependentConfig: versionDependentConfig,
-                    memoizationCache: memoizationCache
+                    memoizationCache: memoizationCache,
+                    previousEvaluationPrompt: &previousEvaluationPrompt
                 )
             }
             return .error

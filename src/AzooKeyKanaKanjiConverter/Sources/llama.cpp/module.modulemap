@@ -1,4 +1,5 @@
 module llama [system] {
-    header "include/llama.h"
+    header "llama-shim.h"
+    link "llama"
     export *
 }
