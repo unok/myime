@@ -258,16 +258,17 @@ public final class KanaKanjiConverter {
         return uniqueStableCandidates + additionalCandidates
     }
 
-    package func getModel(modelURL: URL, useGpu: Bool = false) -> Zenz? {
+    package func getModel(modelURL: URL, useGpu: Bool = false, gpuDevice: String? = nil) -> Zenz? {
         #if !os(Windows) || ZenzaiCPU
         let useGpu = false
         #endif
-        if let model = self.zenz, model.resourceURL == modelURL, model.useGpu == useGpu {
+        let gpuDevice = useGpu ? gpuDevice.flatMap { $0.isEmpty ? nil : $0 } : nil
+        if let model = self.zenz, model.resourceURL == modelURL, model.useGpu == useGpu, model.gpuDevice == gpuDevice {
             self.zenzStatus = "load \(modelURL.absoluteString)"
             return model
         } else {
             do {
-                self.zenz = try Zenz.shared(resourceURL: modelURL, useGpu: useGpu)
+                self.zenz = try Zenz.shared(resourceURL: modelURL, useGpu: useGpu, gpuDevice: gpuDevice)
                 self.purgeZenzaiMemoizationCache()
                 self.sessions = self.sessions.mapValues { state in
                     let next = state
@@ -316,7 +317,7 @@ public final class KanaKanjiConverter {
         ) {
             return cachedPrediction
         }
-        guard let zenz = self.getModel(modelURL: options.zenzaiMode.weightURL, useGpu: options.zenzaiMode.useGpu) else {
+        guard let zenz = self.getModel(modelURL: options.zenzaiMode.weightURL, useGpu: options.zenzaiMode.useGpu, gpuDevice: options.zenzaiMode.gpuDevice) else {
             self.invalidatePredictiveInputCache()
             print("zenz-v3 model unavailable")
             return ("", 0)
@@ -365,7 +366,7 @@ public final class KanaKanjiConverter {
                 debug("zenz mode is disabled")
                 return []
             }
-            guard let zenz = self.getModel(modelURL: options.zenzaiMode.weightURL, useGpu: options.zenzaiMode.useGpu) else {
+            guard let zenz = self.getModel(modelURL: options.zenzaiMode.weightURL, useGpu: options.zenzaiMode.useGpu, gpuDevice: options.zenzaiMode.gpuDevice) else {
                 debug("zenz model unavailable")
                 return []
             }
@@ -1234,7 +1235,7 @@ public final class KanaKanjiConverter {
         }
 
         // FIXME: enable cache based zenzai
-        if zenzaiMode.enabled, let model = self.getModel(modelURL: zenzaiMode.weightURL, useGpu: zenzaiMode.useGpu) {
+        if zenzaiMode.enabled, let model = self.getModel(modelURL: zenzaiMode.weightURL, useGpu: zenzaiMode.useGpu, gpuDevice: zenzaiMode.gpuDevice) {
             let (result, nodes, cache) = self.converter.all_zenzai(
                 inputData,
                 zenz: model,

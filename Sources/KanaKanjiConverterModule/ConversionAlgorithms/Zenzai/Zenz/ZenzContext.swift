@@ -256,13 +256,13 @@ private final class SharedZenzModelCache: @unchecked Sendable {
         self.cache.countLimit = 1
     }
 
-    func model(path: String, useGpu: Bool) throws -> NeuralRuntimeModel {
+    func model(path: String, useGpu: Bool, gpuDevice: String? = nil) throws -> NeuralRuntimeModel {
         try self.lock.withLock {
-            let key = "\(path)|gpu=\(useGpu)" as NSString
+            let key = "\(path.utf8.count):\(path)|gpu=\(useGpu)|device=\(gpuDevice ?? "")" as NSString
             if let cached = self.cache.object(forKey: key) {
                 return cached
             }
-            let model = try NeuralRuntimeModel(path: path, useGpu: useGpu)
+            let model = try NeuralRuntimeModel(path: path, useGpu: useGpu, gpuDevice: gpuDevice)
             self.cache.setObject(model, forKey: key)
             return model
         }
@@ -337,8 +337,8 @@ final class ZenzContext {
     }
     #endif
 
-    static func createContext(path: String, useGpu: Bool = false) throws -> ZenzContext {
-        let sharedModel = try SharedZenzModelCache.shared.model(path: path, useGpu: useGpu)
+    static func createContext(path: String, useGpu: Bool = false, gpuDevice: String? = nil) throws -> ZenzContext {
+        let sharedModel = try SharedZenzModelCache.shared.model(path: path, useGpu: useGpu, gpuDevice: gpuDevice)
         let context = try sharedModel.makeContext(threads: Int32(Self.inferenceThreadCount))
         return ZenzContext(sharedModel: sharedModel, context: context)
     }

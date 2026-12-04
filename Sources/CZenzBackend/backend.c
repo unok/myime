@@ -1,5 +1,40 @@
 #include "AZKNeuralBackend.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#include <stdlib.h>
+
+// Borrowed by load_model on this thread only. Swift clears it before leaving
+// withCString; model/context handles never retain this pointer.
+static _Thread_local const char *windows_gpu_device;
+
+void azk_windows_set_gpu_device(const char *device) {
+    windows_gpu_device = device;
+}
+
+// Pure matching helper: UTF-8 input, ordinal case-insensitive substring match.
+// No registry, backend state, or locale-dependent case conversion is involved.
+bool azk_windows_gpu_device_matches(const char *text, const char *query) {
+    if (!text || !query) return false;
+    if (!*query) return true;
+    int text_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, NULL, 0);
+    int query_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, query, -1, NULL, 0);
+    if (text_size <= 1 || query_size <= 1) return false;
+    wchar_t *wide_text = malloc((size_t)text_size * sizeof(wchar_t));
+    wchar_t *wide_query = malloc((size_t)query_size * sizeof(wchar_t));
+    bool matches = false;
+    if (wide_text && wide_query &&
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, wide_text, text_size) &&
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, query, -1, wide_query, query_size)) {
+        matches = FindStringOrdinal(FIND_FROMSTART, wide_text, text_size - 1,
+                                    wide_query, query_size - 1, TRUE) >= 0;
+    }
+    free(wide_text);
+    free(wide_query);
+    return matches;
+}
+#endif
+
 #if !defined(AZK_ZENZ_BACKEND_ENABLED)
 
 const azk_neural_api_v1 *azk_linked_neural_backend_v1(void) {
@@ -30,6 +65,7 @@ const azk_neural_api_v1 *azk_linked_neural_backend_v1(void) {
 
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #if defined(_WIN32)
 #include <windows.h>
 #include <wchar.h>
@@ -122,7 +158,31 @@ static struct llama_model *load_llama_model(const char *path, bool cpu_only) {
         params.split_mode = LLAMA_SPLIT_MODE_NONE;
     }
 #if defined(_WIN32)
-    if (!cpu_only) params.n_gpu_layers = 999;
+    ggml_backend_dev_t gpu_devices[] = { NULL, NULL };
+    if (!cpu_only) {
+        params.n_gpu_layers = 999;
+        if (windows_gpu_device && *windows_gpu_device) {
+            for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+                ggml_backend_dev_t device = ggml_backend_dev_get(i);
+                if (ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_GPU) continue;
+                const char *name = ggml_backend_dev_name(device);
+                const char *description = ggml_backend_dev_description(device);
+                if (azk_windows_gpu_device_matches(name, windows_gpu_device) ||
+                    azk_windows_gpu_device_matches(description, windows_gpu_device)) {
+                    gpu_devices[0] = device;
+                    params.devices = gpu_devices;
+                    params.split_mode = LLAMA_SPLIT_MODE_NONE;
+                    fprintf(stderr, "Zenzai GPU device: %s (%s), selector: %s\n",
+                            name, description, windows_gpu_device);
+                    break;
+                }
+            }
+            if (!gpu_devices[0]) {
+                fprintf(stderr, "WARNING: Zenzai GPU device '%s' did not match any GPU; using all GPUs\n",
+                        windows_gpu_device);
+            }
+        }
+    }
 #endif
     struct llama_model *model = llama_model_load_from_file(path, params);
     if (!model) {

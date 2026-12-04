@@ -41,6 +41,12 @@ typedef const azk_neural_api_v1 *(*azk_neural_entry_v1)(void);
 #ifdef __cplusplus
 extern "C" {
 #endif
+#if defined(_WIN32)
+// Windows-only extension, outside the upstream function table. The selector is
+// borrowed on this thread until cleared; call only around load_model.
+void azk_windows_set_gpu_device(const char *device);
+bool azk_windows_gpu_device_matches(const char *text, const char *query);
+#endif
 const azk_neural_api_v1 *azk_neural_backend_v1(void);
 const azk_neural_api_v1 *azk_linked_neural_backend_v1(void);
 #ifdef __cplusplus
