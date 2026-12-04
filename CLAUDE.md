@@ -90,6 +90,7 @@ git subtree push --prefix=src/AzooKeyKanaKanjiConverter https://github.com/unok/
 ### 設定レジストリ（HKCU\Software\Mozc）
 設定ダイアログの Conversion engine グループと対応。一覧と意味は docs/architecture.md 参照。
 `ZenzaiEnabled`(既定1) / `ZenzaiUseGpu`(0) / `TypoCorrectionEnabled`(1) / `IdleResuggest`(0) / `TypoCorrectionUseAi`(0)。
+`ZenzaiGpuDevice`（REG_SZ、既定空）は GPU 名または説明の大文字小文字を無視した部分一致で最初の GPU 1 枚を指定。空・未設定・一致なしは全 GPU、CPU 時は無視。mozc_server 再起動後に反映。
 変更は設定ダイアログから行う（CLI は 2026-07 に廃止。必要なら reg add で直接変更できる）。
 
 ### バージョン自動注入
