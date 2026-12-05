@@ -8,7 +8,7 @@ fork / subtree が upstream に対して持つパッチの一覧と、各パッ�
 
 | リポジトリ | fork 独自パッチ | upstream からの遅れ | 方針 |
 |---|---|---|---|
-| mozc（`unok/mozc` `patch-myime-next`） | 55 コミット（+9,673/−89、97 ファイル。シナリオテスト集を含む） | **0**（2026-12-04 に `26a0f5ee9`（2026-12-01）へ rebase 済み） | 定期追従。次回の衝突箇所は §1 |
+| mozc（`unok/mozc` `patch-myime-next`） | 57 コミット（+9,682/−94、98 ファイル。シナリオテスト集を含む） | **0**（2026-12-04 に `26a0f5ee9`（2026-12-01）へ rebase 済み） | 定期追従。次回の衝突箇所は §1 |
 | AzooKeyKanaKanjiConverter（`unok/AzooKeyKanaKanjiConverter` `windows-llama-patch`） | 3 コミット（vendored ヘッダ、CZenzBackend への Windows 対応、tokenizers fork 指定） | **0**（2026-12-04 に upstream main `6da8174`（2026-11-29）の上へ移植し直し） | 定期追従。移植の要点は §2 |
 | swift-tokenizers（`unok/swift-tokenizers` `windows-upstream-patch`） | 2 コミット | **0**（2026-12-04） | 定期追従 |
 | swift-huggingface（`unok/swift-huggingface` `windows-patch`） | 2 コミット | **0**（2026-12-04） | 定期追従 |
@@ -35,8 +35,11 @@ fork / subtree が upstream に対して持つパッチの一覧と、各パッ�
 - `session/BUILD.bazel`: upstream の benchmark テストと fork のシナリオテストを両方残す
 - 内部属性 `SPELLING_CORRECTION` → `READING_CORRECTION` の改名（`64c4cb9de`）。fork のタイポ補正（`azookey_candidate_parser`、`dictionary_predictor`、`merger_rewriter`）を追従し、fork 独自の関数名も揃えた。protocol の `commands::SPELLING_CORRECTION` は upstream も残しているので変えない
 - upstream が `UserDictionaryInterface::GetFileName()` を廃止し `UserDictionaryStorage` を `client/user_dictionary` へ移した（`c60e7d476` / `694d64642`）。`PushMozcUserDictionaryToAzooKey` は `GetUserDictionaryFileName()` の proto を直接読む形にし、引数から辞書インスタンスを外した。`dictionary:user_dictionary_util` の visibility が絞られたため `//converter:__pkg__` を 1 行追加
+- upstream の `mozc_version.py` に追加されたチャネル処理で、CHANNEL 未指定（`mozc_select_release_channel` の既定は dev）だと REVISION が 100 に固定され、自動バージョンの時刻部分が捨てられていた（同日の CI ビルドが全部 `3.35.6403.100` になり、MSI が再構成で終わってファイルを置き換えない）。`base/BUILD.bazel` の `mozc_version_txt` だけ、CHANNEL 未指定時に `--channel` を渡さないよう変更。`mozc_select_release_channel` 自体は mac/BUILD.bazel が dev 既定に依存するので変えない。あわせて build-x64.bat と CI のバージョン文字列の `3.33` 固定をやめ、`version.bzl` の MAJOR.MINOR（3.35）を使う
 
-検証（2026-12-04）: PR Tests の 10 テストと DLL 有りの `session_test` / `session_handler_test` / `session_handler_myime_scenario_test` / `azookey_user_dictionary_test` がローカルで全件通過。upstream は Windows の LLVM を 23.1.6 に上げた（`1527a4cd1`）。ローカル検証は手元の clang-cl 21.1.8 で行ったため、23.1.6 でのビルドは CI で確認する。
+検証（2026-12-04）: PR Tests の 10 テストと DLL 有りの `session_test` / `session_handler_test` / `session_handler_myime_scenario_test` / `azookey_user_dictionary_test` がローカルで全件通過。CI の Build x64（run 47270651709、LLVM 23.1.6）も成功。
+
+実機確認（2026-12-05）: CI の MSI と、#71・#76 を重ねたローカル MSI をインストールし、通常変換、Zenzai（実機は GPU 設定で確認。CPU 推論は 2026-12-04 にエンジン DLL 単体で確認、§2 参照）、タイポ補正（「もしかして」候補）、【辞書登録】からの単語登録を確認。【辞書登録】を Enter で選ぶと読みが空になる不具合は rebase 前からのもので、#76 で別途修正。
 
 2026-09-02 の rebase で解決した衝突は 4 件。
 

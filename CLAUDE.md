@@ -93,7 +93,7 @@ git subtree push --prefix=src/AzooKeyKanaKanjiConverter https://github.com/unok/
 変更は設定ダイアログから行う（CLI は 2026-07 に廃止。必要なら reg add で直接変更できる）。
 
 ### バージョン自動注入
-build-x64.bat が `MOZC_VERSION=3.33.<日数>.<UTC時分>` を注入し、ビルドごとに単調増加する。
+build-x64.bat が `MOZC_VERSION=<MAJOR>.<MINOR>.<日数>.<UTC時分>` を注入する。MAJOR.MINOR は `mozc/src/version.bzl`（現在 3.35）から取得し、日数と時分は UTC 基準。
 「インストールしたのに古いまま」はバージョン同一が原因ではなくなった（下記のインストール注意を参照）。
 
 ### インストールの注意（実測で確認済みの落とし穴）
