@@ -245,8 +245,9 @@ public struct ConvertRequestOptions: Sendable {
         ///    - requestRichCandidates: when this flag is true, the converter spends more time but generate richer N-Best candidates for candidate list view. Usually this option is not recommended for live conversion.
         ///    - personalizationMode: values for personalization.
         ///    - useGpu: enable Vulkan on Windows (ignored on other platforms and with ZenzaiCPU).
+        ///    - gpuDevice: case-insensitive part of a GPU name or description on Windows; nil/empty uses all GPUs.
         ///    - versionDependentMode: specify zenz model version and its configuration.
-        public static func on(weight: URL, inferenceLimit: Int = 10, requestRichCandidates: Bool = false, personalizationMode: PersonalizationMode?, versionDependentMode: ZenzaiVersionDependentMode = .v3(.init()), useGpu: Bool = false) -> Self {
+        public static func on(weight: URL, inferenceLimit: Int = 10, requestRichCandidates: Bool = false, personalizationMode: PersonalizationMode?, versionDependentMode: ZenzaiVersionDependentMode = .v3(.init()), useGpu: Bool = false, gpuDevice: String? = nil) -> Self {
             ZenzaiMode(
                 enabled: true,
                 weightURL: weight,
@@ -254,6 +255,7 @@ public struct ConvertRequestOptions: Sendable {
                 requestRichCandidates: requestRichCandidates,
                 personalizationMode: personalizationMode,
                 useGpu: useGpu,
+                gpuDevice: gpuDevice,
                 versionDependentMode: versionDependentMode
             )
         }
@@ -263,6 +265,7 @@ public struct ConvertRequestOptions: Sendable {
         var requestRichCandidates: Bool
         var personalizationMode: PersonalizationMode?
         var useGpu: Bool = false
+        var gpuDevice: String? = nil
         var versionDependentMode: ZenzaiVersionDependentMode
     }
 }

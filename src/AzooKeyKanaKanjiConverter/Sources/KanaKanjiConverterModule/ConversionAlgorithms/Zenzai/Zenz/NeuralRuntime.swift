@@ -44,10 +44,24 @@ final class NeuralRuntimeModel {
         #endif
     }
 
-    init(path: String, useGpu: Bool = false) throws {
+    init(path: String, useGpu: Bool = false, gpuDevice: String? = nil) throws {
         let cpuOnly = Self.cpuOnly(useGpu: useGpu)
         self.cpuOnly = cpuOnly
-        guard let api = NeuralLibrary.shared.api, let handle = api.load_model(path, cpuOnly) else {
+        guard let api = NeuralLibrary.shared.api else {
+            throw ZenzError.couldNotLoadModel(path: path)
+        }
+        #if os(Windows)
+        // The selector is thread-local in C and borrowed only during load_model.
+        // Every load sets and clears it, including the empty/default selection.
+        let handle = (cpuOnly ? "" : gpuDevice ?? "").withCString { selector in
+            azk_windows_set_gpu_device(selector)
+            defer { azk_windows_set_gpu_device(nil) }
+            return api.load_model(path, cpuOnly)
+        }
+        #else
+        let handle = api.load_model(path, cpuOnly)
+        #endif
+        guard let handle else {
             throw ZenzError.couldNotLoadModel(path: path)
         }
         self.api = api

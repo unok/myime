@@ -90,7 +90,7 @@ var targets: [Target] = [
     ),
     .testTarget(
         name: "KanaKanjiConverterModuleTests",
-        dependencies: ["KanaKanjiConverterModule"],
+        dependencies: ["KanaKanjiConverterModule", "CZenzBackend"],
         resources: [
             .copy("DictionaryMock")
         ],
