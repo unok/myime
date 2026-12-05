@@ -31,7 +31,7 @@ myime/
 └── build/x64/release/        # DLL 群（azookey-engine.dll ほか）
 ```
 
-`build-x64.bat` は `MOZC_VERSION=3.33.<日数>.<UTC時分>` を注入するため、ビルドごとにバージョンが単調増加する。同じ MSI 名でも常に上書きインストールできる。
+`build-x64.bat` は `MOZC_VERSION=<MAJOR>.<MINOR>.<日数>.<UTC時分>` を注入する。MAJOR.MINOR は `mozc/src/version.bzl`（現在 3.35）から取得し、日数は 2009-05-24 からの UTC 日数、時分は UTC の HHmm。同日内も分単位でバージョンが増加する。
 
 ## スクリプト一覧
 

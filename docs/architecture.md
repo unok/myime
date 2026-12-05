@@ -191,9 +191,11 @@ Mozc ユーザー辞書（user_dictionary.db）を正本とし、AzooKey へは�
 
 ## バージョン自動注入
 
-バージョンは `3.33.<2009-05-24からの日数>.<UTC時刻HHmm>` で、ビルドごとに単調増加するため、同版上書きによる「インストールしたのにバイナリが古いまま」が起きない。Windows Installer のファイル置換規則がバージョン比較で決まることへの対策。
+バージョンは `<MAJOR>.<MINOR>.<日数>.<UTC時分>`。MAJOR.MINOR は `mozc/src/version.bzl`（現在 3.35）から取得し、日数は 2009-05-24 からの UTC 日数、時分は UTC の HHmm。同日内も時刻で増加させ、Windows Installer のファイル置換規則による同版上書きの問題を防ぐ。
+
+上流は CHANNEL 未指定を dev チャネル扱いにして REVISION を 100 に固定するため、フォークの `mozc/src/base/BUILD.bazel` の `mozc_version_txt` ルールは、CHANNEL define が無ければ `--channel` を渡さない（`--define CHANNEL=dev|stable` 指定時は上流どおり）。
 
 注入方法は2系統ある。
 
-- CI（Build x64）: `mozc/src/version.bzl` の `BUILD_OSS` / `REVISION` を sed で書き換える。このファイルは `//base:mozc_version_txt` アクションの入力なので、無効化は刻印参照ターゲットに限定され、C++ コンパイルの disk cache が生き残る
+- CI（Build x64）: `mozc/src/version.bzl` の `BUILD_OSS` / `REVISION` を sed で書き換える。このファイルは `//base:mozc_version_txt` アクションの入力なので、無効化は刻印参照ターゲットに限定され、C++ コンパイルの disk cache が生き残る。REVISION の末尾桁は上流の `mozc_version.py` が Windows のプラットフォーム番号 0 に置き換えるため、増加は 10 分単位
 - ローカル（build-x64.bat）: `--action_env=MOZC_VERSION=...` で注入する（mozc の `--use_mozc_version_env` フック）。--action_env は全アクションのキャッシュキーに入るため毎回フルビルドになるが（CI で実測ヒット率0%だった方式）、作業ツリーを汚さない利点を優先している
