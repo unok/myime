@@ -216,9 +216,11 @@ jobs:
           days=$(( ($(date -u +%s) - $(date -u -d 2009-05-24 +%s)) / 86400 ))
           revision=$(date -u +%H%M)
           revision=$((10#$revision))
-          version="3.33.${days}.${revision}"
           sed -i -e "s/^BUILD_OSS = .*/BUILD_OSS = ${days}/" \
                  -e "s/^REVISION = .*/REVISION = ${revision}/" mozc/src/version.bzl
+          major=$(sed -n 's/^MAJOR = //p' mozc/src/version.bzl)
+          minor=$(sed -n 's/^MINOR = //p' mozc/src/version.bzl)
+          version="${major}.${minor}.${days}.${revision}"
           grep -E "^(MAJOR|MINOR|BUILD_OSS|REVISION) = " mozc/src/version.bzl
           echo "MOZC_AUTO_VERSION=${version}" >> "$GITHUB_ENV"
           echo "MOZC_AUTO_VERSION=${version}"
