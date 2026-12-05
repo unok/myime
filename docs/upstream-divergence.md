@@ -39,7 +39,7 @@ fork / subtree が upstream に対して持つパッチの一覧と、各パッ�
 
 検証（2026-12-04）: PR Tests の 10 テストと DLL 有りの `session_test` / `session_handler_test` / `session_handler_myime_scenario_test` / `azookey_user_dictionary_test` がローカルで全件通過。CI の Build x64（run 47270651709、LLVM 23.1.6）も成功。
 
-実機確認（2026-12-05）: CI の MSI と、#71・#76 を重ねたローカル MSI をインストールし、通常変換、Zenzai、タイポ補正（「もしかして」候補）、【辞書登録】からの単語登録を確認。【辞書登録】を Enter で選ぶと読みが空になる不具合は rebase 前からのもので、#76 で別途修正。
+実機確認（2026-12-05）: CI の MSI と、#71・#76 を重ねたローカル MSI をインストールし、通常変換、Zenzai（実機は GPU 設定で確認。CPU 推論は 2026-12-04 にエンジン DLL 単体で確認、§2 参照）、タイポ補正（「もしかして」候補）、【辞書登録】からの単語登録を確認。【辞書登録】を Enter で選ぶと読みが空になる不具合は rebase 前からのもので、#76 で別途修正。
 
 2026-09-02 の rebase で解決した衝突は 4 件。
 
