@@ -25,7 +25,8 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 # Build URL
 $majorMinor = $Version -replace '\.\d+$', ''
-$url = "https://download.qt.io/official_releases/qt/$majorMinor/$Version/submodules/$fileName"
+# official_releases/ keeps only current releases (6.9.1 was gone by 2026-12-04); archive/ keeps every version.
+$url = "https://download.qt.io/archive/qt/$majorMinor/$Version/submodules/$fileName"
 
 Write-Host "Downloading Qt $Version from:"
 Write-Host "  $url"
