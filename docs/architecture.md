@@ -50,6 +50,7 @@ Mozc（C++ / TSF）をUIフレームワークとし、かな漢字変換を Azoo
 | | `SelectCandidate(index)` | 候補確定（学習有効時は履歴に反映） |
 | Zenzai制御 | `SetZenzaiEnabled(bool)` / `SetZenzaiInferenceLimit(n)` / `SetZenzaiWeightPath(path)` | Zenzai 設定 |
 | | `SetZenzaiUseGpu(bool)` | 推論バックエンド切替（false=CPU（既定）/ true=Vulkan GPU）。ggml の動的バックエンドロード（`GGML_BACKEND_DL`）で実現し、GPU 指定時のみ ggml-vulkan モジュールをロードする |
+| | `SetZenzaiGpuDevice(utf8)` | GPU 名・説明の部分一致指定（空で全 GPU）。任意エクスポートとして初期化前に設定し、Windows 専用 C setter を経由してモデル読込時に適用する。共有キャッシュはデバイス指定も区別する |
 | | `GetZenzaiStatus()` | `{enabled, useGpu, weightPath, inferenceLimit, modelExists, active, learningActive, learningDisabledReason?, initializeError?}` の JSON |
 | タイポ補正 | `SetTypoCorrectionEnabled(bool)` / `SetTypoCorrectionBudget(n)` / `SetTypoCorrectionUseAi(bool)` | タイポ補正2パスの有効化・変換予算・AI（Zenzai）による候補評価。Mozc 側は GetProcAddress で任意取得（旧 DLL でも起動可） |
 | ユーザー辞書 | `SetUserDictionary(json: UnsafePointer<CChar>?) -> Int32` | Mozc の全ユーザー辞書を UTF-8 JSON で受け取り、メモリ上の動的ユーザー辞書を置換する。成功=1/失敗=0 |
@@ -121,6 +122,7 @@ CI（`.github/workflows/build-x64.yml`）は llama.cpp をソースからビル�
 - モデルパスは2箇所を探索（`engine_config.h` で解決）: `%LOCALAPPDATA%\Mozc\models\`（ユーザー領域、ランタイム自動ダウンロードの保存先）→ `%ProgramFiles(x86)%\Mozc\models\`（MSI 配置先）の順
 - **有効条件 = モデルファイルの存在 AND レジストリ `ZenzaiEnabled`（既定オン）**: 満たせば `SetZenzaiEnabled(true)` + `SetZenzaiWeightPath` → Swift 側 `ZenzaiMode.on(weight:, inferenceLimit: 10)`。満たさなければ辞書のみの変換。
 - 推論バックエンドは既定 CPU。レジストリ `ZenzaiUseGpu`（既定オフ）で Vulkan GPU に切替（`SetZenzaiUseGpu` → ggml の動的バックエンドロード）。llama.cpp は `GGML_BACKEND_DL=ON` でビルドされ、ggml-vulkan.dll は同梱されるがロードは GPU 指定時のみ
+- ZenzaiGpuDevice が一致した場合のみ devices = {選択 GPU, NULL} と LLAMA_SPLIT_MODE_NONE を指定する。空・未設定なら従来の llama.cpp の全 GPU 選択を維持する。llama.cpp b4846 の Vulkan0 ホストバッファ初期化は残る
 - 入手経路は2つ: MSI の `DownloadZenzaiModel` CustomAction（WinINet で Hugging Face から取得、失敗してもインストール続行）、または `mozc_server` 起動時の案内 → `mozc_tool --mode=zenzai_download`
 - 状態共有: `HKCU\Software\Mozc` に `ZenzaiActive` / `ZenzaiWeightPath` / `ZenzaiTimestamp` を書き込み、GUI が読む
 
@@ -182,6 +184,7 @@ Mozc ユーザー辞書（user_dictionary.db）を正本とし、AzooKey へは�
 |---|---|---|---|
 | `ZenzaiEnabled` | DWORD | 1 | Zenzai（LLM変換）を使う（モデル存在時のみ有効） |
 | `ZenzaiUseGpu` | DWORD | 0 | Zenzai 推論を Vulkan GPU で行う |
+| `ZenzaiGpuDevice` | REG_SZ | （空） | GPU 名（例 Vulkan0）または説明（例 NVIDIA GeForce RTX 5060 Ti）の大文字小文字を無視した部分一致で、最初の GPU 1 枚に層を配置する。空・未設定・一致なしは全 GPU（一致なしは警告）。CPU 時は無視。mozc_server 再起動後に反映。設定ダイアログは GPU 使用オン時に ggml-vulkan で GPU を列挙してプルダウンに出し、エンジンと同じ照合で選べる値（説明、同名や前方の部分一致で選べなければ VulkanN）を保存する。列挙に失敗したら自由入力 |
 | `TypoCorrectionEnabled` | DWORD | 1 | タイポ補正候補を出す |
 | `IdleResuggest` | DWORD | 0 | アイドル時にタイポ補正込みで候補窓を更新する |
 | `TypoCorrectionUseAi` | DWORD | 0 | タイポ候補の評価に Zenzai を使う（変換時のみ・低速） |

@@ -143,6 +143,7 @@ struct EngineConfig {
     var memoryPath: String = ""
     var zenzaiEnabled: Bool = false
     var zenzaiUseGpu: Bool = false
+    var zenzaiGpuDevice: String = ""
     var zenzaiInferenceLimit: Int = 10
     var zenzaiWeightPath: String = ""
     var typoCorrectionEnabled: Bool = false
@@ -156,7 +157,7 @@ func getOptions(allowLearning: Bool = true) -> ConvertRequestOptions {
 
     if config.zenzaiEnabled, !config.zenzaiWeightPath.isEmpty {
         let weightURL = URL(fileURLWithPath: config.zenzaiWeightPath)
-        zenzaiMode = .on(weight: weightURL, inferenceLimit: config.zenzaiInferenceLimit, personalizationMode: nil, useGpu: config.zenzaiUseGpu)
+        zenzaiMode = .on(weight: weightURL, inferenceLimit: config.zenzaiInferenceLimit, personalizationMode: nil, useGpu: config.zenzaiUseGpu, gpuDevice: config.zenzaiGpuDevice)
     }
 
     let memoryURL = config.memoryPath.isEmpty ? nil : URL(fileURLWithPath: config.memoryPath)
@@ -468,6 +469,13 @@ public func setZenzaiEnabled(_ enabled: Bool) {
     defer { engineLock.unlock() }
     config.zenzaiEnabled = enabled
     scheduleZenzaiWarmUpIfNeeded()
+}
+
+@_cdecl("SetZenzaiGpuDevice")
+public func setZenzaiGpuDevice(_ utf8: UnsafePointer<CChar>?) {
+    engineLock.lock()
+    defer { engineLock.unlock() }
+    config.zenzaiGpuDevice = utf8.map { String(cString: $0) } ?? ""
 }
 
 @_cdecl("SetZenzaiUseGpu")
