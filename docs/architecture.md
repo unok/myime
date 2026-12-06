@@ -184,7 +184,7 @@ Mozc ユーザー辞書（user_dictionary.db）を正本とし、AzooKey へは�
 |---|---|---|---|
 | `ZenzaiEnabled` | DWORD | 1 | Zenzai（LLM変換）を使う（モデル存在時のみ有効） |
 | `ZenzaiUseGpu` | DWORD | 0 | Zenzai 推論を Vulkan GPU で行う |
-| `ZenzaiGpuDevice` | REG_SZ | （空） | GPU 名（例 Vulkan0）または説明（例 NVIDIA GeForce RTX 5060 Ti）の大文字小文字を無視した部分一致で、最初の GPU 1 枚に層を配置する。空・未設定・一致なしは全 GPU（一致なしは警告）。CPU 時は無視。mozc_server 再起動後に反映 |
+| `ZenzaiGpuDevice` | REG_SZ | （空） | GPU 名（例 Vulkan0）または説明（例 NVIDIA GeForce RTX 5060 Ti）の大文字小文字を無視した部分一致で、最初の GPU 1 枚に層を配置する。空・未設定・一致なしは全 GPU（一致なしは警告）。CPU 時は無視。mozc_server 再起動後に反映。設定ダイアログは GPU 使用オン時に ggml-vulkan で GPU を列挙してプルダウンに出し、エンジンと同じ照合で選べる値（説明、同名や前方の部分一致で選べなければ VulkanN）を保存する。列挙に失敗したら自由入力 |
 | `TypoCorrectionEnabled` | DWORD | 1 | タイポ補正候補を出す |
 | `IdleResuggest` | DWORD | 0 | アイドル時にタイポ補正込みで候補窓を更新する |
 | `TypoCorrectionUseAi` | DWORD | 0 | タイポ候補の評価に Zenzai を使う（変換時のみ・低速） |
