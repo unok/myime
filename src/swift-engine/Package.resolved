@@ -7,7 +7,7 @@
       "location" : "https://github.com/unok/EventSource.git",
       "state" : {
         "branch" : "windows-patch",
-        "revision" : "2381166c0976f656863e89dd9e0f1062480c7f65"
+        "revision" : "8cb1eaf225d6fd2671eb21c989fce186c6d49081"
       }
     },
     {
@@ -24,17 +24,17 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "d9a5b37470adc940d22c3bcd5ca6953a516b727f",
-        "version" : "1.7.2"
+        "revision" : "811e7af3a1829600a9bc34e03ff70d2e849c28c7",
+        "version" : "1.7.6"
       }
     },
     {
       "identity" : "swift-collections",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-collections.git",
+      "location" : "https://github.com/apple/swift-collections",
       "state" : {
-        "revision" : "a0cb0954ecb21e4e31b0070e6ed5674e8556685a",
-        "version" : "1.6.0"
+        "revision" : "1fafba0208bc3daf47ecd707fc41d2f40c4337e7",
+        "version" : "1.7.7"
       }
     },
     {
@@ -52,7 +52,7 @@
       "location" : "https://github.com/unok/swift-huggingface.git",
       "state" : {
         "branch" : "windows-patch",
-        "revision" : "0205f69167827d891495e82a1c41f087e0321b5d"
+        "revision" : "1aa12f143855fb24adc38ef538e3453629862cc1"
       }
     },
     {
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/huggingface/swift-jinja.git",
       "state" : {
-        "revision" : "7d0b8880ef8e567dd4e0089f8b99fb354129017c",
-        "version" : "2.4.2"
+        "revision" : "3104efda56131c37dda52e9142f02cc2425c02e6",
+        "version" : "3.2.1"
       }
     },
     {
@@ -79,7 +79,7 @@
       "location" : "https://github.com/unok/swift-tokenizers.git",
       "state" : {
         "branch" : "windows-upstream-patch",
-        "revision" : "f5bf780d48a02d8fe4e452c0c4c513d0c9847506"
+        "revision" : "98c0cf6870dd63c24bf864619bf59beba9d377b3"
       }
     },
     {
@@ -87,8 +87,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ibireme/yyjson.git",
       "state" : {
-        "revision" : "8b4a38dc994a110abaec8a400615567bd996105f",
-        "version" : "0.12.0"
+        "revision" : "6447536015f3d600f3d65323b10976103b337ca7",
+        "version" : "0.13.0"
       }
     }
   ],

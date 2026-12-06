@@ -372,6 +372,11 @@ public final class DicdataStore {
                 let katakanaString = String(characters).toKatakana()
                 let dynamicUserDictResult = self.getMatchDynamicUserDict(katakanaString, state: state)
                 updated = updated || !dynamicUserDictResult.isEmpty
+                // 辞書の前方一致が途切れた先まで読みが続く単語がある場合、探索を打ち切らない
+                if state.dynamicUserDictionary.contains(where: { $0.ruby.count > katakanaString.count && $0.ruby.hasPrefix(katakanaString) }) {
+                    updated = true
+                    availableMaxIndex = max(availableMaxIndex, characters.endIndex - 1)
+                }
                 for data in dynamicUserDictResult {
                     let depth = characters.endIndex
                     if info.penalty.isZero {
@@ -692,6 +697,35 @@ public final class DicdataStore {
             }
             result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "memory", indices: Set(consume memoryDictIndices), state: state))
             result.append(contentsOf: state.learningMemoryManager.temporaryPrefixMatch(charIDs: charIDs))
+        }
+        return result
+    }
+
+    /// 英字入力では小文字を対応する大文字にも一致させる。大文字は厳密一致。
+    func getEnglishPredictionDicdata(key: String, state: DicdataStoreState) -> [DicdataElement] {
+        guard key.isEnglishDictionaryPrefix else { return [] }
+        let characterOptions: [[Character]] = key.map { character in
+            if ("a"..."z").contains(character) {
+                return [character, Character(String(character).uppercased())]
+            }
+            return [character]
+        }
+        let charOptions = characterOptions.map { $0.compactMap { self.charsID[$0] } }
+        var queries = characterOptions[0].map(String.init)
+        queries.append("user")
+        if state.learningMemoryManager.enabled { queries.append("memory") }
+        let maxCount = 700
+        var result: [DicdataElement] = []
+        for query in queries {
+            guard let louds = self.loadLOUDS(query: query, state: state) else { continue }
+            let indices = louds.prefixNodeIndices(charOptions: charOptions, maxCount: maxCount)
+            let entries = self.getDicdataFromLoudstxt3(identifier: query, indices: indices, state: state)
+            result.append(contentsOf: entries.filter {
+                query == "user" || query == "memory" || Self.predictionUsable[$0.rcid]
+            })
+        }
+        if state.learningMemoryManager.enabled {
+            result.append(contentsOf: state.learningMemoryManager.temporaryPrefixMatch(charOptions: charOptions, maxCount: maxCount))
         }
         return result
     }
