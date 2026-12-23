@@ -5,7 +5,9 @@ if ([string]::IsNullOrWhiteSpace($vulkanVersion)) {
     throw "VULKAN_SDK_VERSION is not set"
 }
 
-$installerUrl = "https://sdk.lunarg.com/sdk/download/$vulkanVersion/windows/VulkanSDK-$vulkanVersion-Installer.exe"
+# LunarG は公開から 2 年を過ぎた SDK を配布から外す。404 になったら scripts/vulkan-sdk-version.env の版を上げる。
+# ファイル名は 1.4.313.0 以降の形（1.4.309.0 以前は VulkanSDK-<版>-Installer.exe）。
+$installerUrl = "https://sdk.lunarg.com/sdk/download/$vulkanVersion/windows/vulkansdk-windows-X64-$vulkanVersion.exe"
 $installerPath = "$env:TEMP\VulkanSDK-Installer.exe"
 
 Write-Host "Downloading Vulkan SDK $vulkanVersion..."

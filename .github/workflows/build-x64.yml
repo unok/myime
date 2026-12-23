@@ -109,7 +109,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: llama.cpp-build
-          key: llama-cpp-windows-x64-dl-vulkan-${{ env.LLAMA_CPP_VERSION }}
+          key: llama-cpp-windows-x64-dl-vulkan-${{ env.VULKAN_SDK_VERSION }}-${{ env.LLAMA_CPP_VERSION }}
 
       - name: Create build directories
         run: mkdir -p build/x64/release
