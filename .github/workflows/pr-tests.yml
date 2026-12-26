@@ -97,7 +97,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: llama.cpp-build
-          key: llama-cpp-windows-x64-dl-vulkan-${{ env.LLAMA_CPP_VERSION }}
+          key: llama-cpp-windows-x64-dl-vulkan-${{ env.VULKAN_SDK_VERSION }}-${{ env.LLAMA_CPP_VERSION }}
 
       - name: Install Vulkan SDK
         if: steps.cache-llama.outputs.cache-hit != 'true'
